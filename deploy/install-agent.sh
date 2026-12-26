@@ -35,6 +35,12 @@ cat > "$PLIST" <<EOF
 EOF
 
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
+# bootout returns before the old job is gone, and a bootstrap at that time fails
+# with error 5. Wait until launchd does not know the job.
+for i in {1..20}; do
+  launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1 || break
+  sleep 0.5
+done
 launchctl bootstrap "gui/$(id -u)" "$PLIST"
 echo "ProductWatch is running. Log: $LOG"
 echo "To stop it: launchctl bootout gui/$(id -u)/$LABEL"
