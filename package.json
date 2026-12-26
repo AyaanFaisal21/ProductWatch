@@ -6,8 +6,8 @@
   "description": "Polls Zara for sizes that are out of stock and sends a Discord DM when one comes back.",
   "scripts": {
     "start": "tsx --env-file=.env src/index.ts",
-    "once": "tsx --env-file=.env src/index.ts --once",
-    "test-discord": "tsx --env-file=.env src/index.ts --test-discord",
+    "once": "tsx --env-file=.env src/index.ts once",
+    "test-discord": "tsx --env-file=.env src/index.ts test-discord",
     "typecheck": "tsc --noEmit"
   },
   "engines": {

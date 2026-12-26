@@ -1,119 +1,115 @@
-import { readFile, writeFile } from "node:fs/promises";
-import { withPage } from "./browser.js";
 import {
   budgetSpent,
   currentUsage,
   describeUsage,
   pollDelaySeconds,
   secondsToMonthEnd,
-  type Usage,
 } from "./budget.js";
-import { FAILURES_BEFORE_WARNING, ITEMS, POLL_INTERVAL_SECONDS } from "./config.js";
+import { FAILURES_BEFORE_WARNING, POLL_INTERVAL_SECONDS } from "./config.js";
 import { discordConfigured, notify } from "./discord.js";
+import { loadState, saveState, updateState } from "./state.js";
+import { countedSession } from "./usage.js";
+import { loadWatchlist } from "./watchlist.js";
 import { checkItems } from "./zara.js";
 
-const STATE_FILE = new URL("../state.json", import.meta.url);
 /** setTimeout cannot wait for a full month, so long waits are done in parts. */
 const MAX_SLEEP_MS = 6 * 3600 * 1000;
-
-interface State {
-  /** True when the size was available at the last poll. */
-  stock: Record<string, boolean>;
-  usage?: Usage;
-  /** Start time of the last poll, in ms. */
-  lastPollAt?: number;
-  /** Month for which the budget warning was sent. */
-  budgetWarned?: string;
-}
 
 const log = (msg: string) => console.log(`${new Date().toISOString()} ${msg}`);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-const loadState = async (): Promise<State> => {
-  try {
-    const s = JSON.parse(await readFile(STATE_FILE, "utf8"));
-    return {
-      stock: s.stock ?? {},
-      usage: s.usage,
-      lastPollAt: s.lastPollAt,
-      budgetWarned: s.budgetWarned,
-    };
-  } catch {
-    return { stock: {} };
-  }
-};
-
-const saveState = (state: State) => writeFile(STATE_FILE, JSON.stringify(state, null, 2));
-
-async function poll(state: State): Promise<void> {
-  const usage = (state.usage = currentUsage(state.usage));
+/** Checks each item on the list one time and sends the alerts. */
+async function poll(): Promise<void> {
   // Saved before the session starts, so a crash loop cannot poll in a burst.
-  state.lastPollAt = Date.now();
-  await saveState(state);
+  await updateState((s) => {
+    s.lastPollAt = Date.now();
+  });
 
-  let cost = "local browser";
+  const items = await loadWatchlist();
+  if (!items.length) {
+    log("The list is empty. Add items to watchlist.json.");
+    return;
+  }
+
+  const { value: results, seconds, usage } = await countedSession((page) =>
+    checkItems(page, items),
+  );
+  const cost =
+    seconds === undefined || !usage
+      ? "local browser"
+      : `session ${seconds.toFixed(1)}s, ${describeUsage(usage)}`;
+
+  const state = await loadState();
+  const lines: string[] = [];
   try {
-    const results = await withPage(
-      (page) => checkItems(page, ITEMS),
-      (seconds) => {
-        usage.seconds += seconds;
-        usage.sessions += 1;
-        cost = `session ${seconds.toFixed(1)}s, ${describeUsage(usage)}`;
-      },
-    );
-    log(`${results.map((r) => `${r.name} ${r.size}: ${r.availability}`).join(" | ")} | ${cost}`);
     for (const r of results) {
+      const before = state.seen[r.key];
+      const label = `${r.name ?? before?.name ?? r.url} ${r.size}`;
+
+      if (r.error) {
+        // A failed check says nothing about stock, so the stock flag stays as it was.
+        const errors = (before?.errors ?? 0) + 1;
+        state.seen[r.key] = { ...before, size: before?.size ?? r.size, error: r.error, errors, at: Date.now() };
+        lines.push(`${label}: check failed (${r.error})`);
+        if (errors === FAILURES_BEFORE_WARNING) {
+          await notify(`⚠️ ProductWatch cannot check ${label}: ${r.error}\n${r.url}`).catch((e) =>
+            log(`Could not send warning: ${e}`),
+          );
+        }
+        continue;
+      }
+
+      lines.push(`${label}: ${r.availability}`);
       // Alert only on the change to available, so one restock is one message.
       if (r.available && !state.stock[r.key]) {
         const low = r.availability === "low_on_stock" ? " (low stock)" : "";
         await notify(`🟢 **IN STOCK${low}** ${r.name}, size ${r.size}\n${r.url}`);
       }
       state.stock[r.key] = r.available;
+      state.seen[r.key] = {
+        name: r.name,
+        size: r.size,
+        availability: r.availability,
+        errors: 0,
+        at: Date.now(),
+      };
     }
+
+    // Forget items that left the list. An item that is added again alerts again.
+    const onList = new Set(results.map((r) => r.key));
+    for (const key of Object.keys(state.stock)) if (!onList.has(key)) delete state.stock[key];
+    for (const key of Object.keys(state.seen)) if (!onList.has(key)) delete state.seen[key];
   } finally {
-    // Saved on failure too, because a failed session also uses browser time.
+    // Saved if an alert fails too, so the alerts that were sent are not sent again.
     await saveState(state);
   }
+  log(`${lines.join(" | ")} | ${cost}`);
 }
 
-async function main() {
-  const args = process.argv.slice(2);
-
-  if (args.includes("--test-discord")) {
-    if (!discordConfigured()) throw new Error("Set DISCORD_BOT_TOKEN and DISCORD_USER_ID in .env");
-    await notify("ProductWatch test message. Discord alerts work.");
-    log("Test message sent.");
-    return;
-  }
-
-  if (args.includes("--once")) {
-    const state = await loadState();
-    const usage = currentUsage(state.usage);
-    if (budgetSpent(usage)) throw new Error(`The budget is spent: ${describeUsage(usage)}`);
-    await poll(state);
-    return;
-  }
-
+/** Polls until the process stops. */
+async function watch(): Promise<void> {
   const atStart = currentUsage((await loadState()).usage);
+  const count = (await loadWatchlist()).length;
   log(
-    `Watching ${ITEMS.length} items. Shortest interval ${POLL_INTERVAL_SECONDS}s, ` +
+    `Watching ${count} items. Shortest interval ${POLL_INTERVAL_SECONDS}s, ` +
       `interval now ${Math.round(pollDelaySeconds(atStart))}s. ${describeUsage(atStart)}.`,
   );
   if (!discordConfigured()) log("Discord is not configured. Alerts go to this log only.");
 
   let failures = 0;
   for (;;) {
-    // Read the file each time, so a manual "npm run once" is counted too.
+    // Read the file each time, so the sessions of other commands are counted too.
     const state = await loadState();
-    const usage = (state.usage = currentUsage(state.usage));
+    const usage = currentUsage(state.usage);
 
     if (budgetSpent(usage)) {
       if (state.budgetWarned !== usage.month) {
         const msg = `Polls stop until the month ends. ${describeUsage(usage)}.`;
         log(msg);
         await notify(`⚠️ ProductWatch: ${msg}`).catch((e) => log(`Could not send warning: ${e}`));
-        state.budgetWarned = usage.month;
-        await saveState(state);
+        await updateState((s) => {
+          s.budgetWarned = usage.month;
+        });
       }
       await sleep(Math.min(secondsToMonthEnd() * 1000, MAX_SLEEP_MS));
       continue;
@@ -126,7 +122,7 @@ async function main() {
     }
 
     try {
-      await poll(state);
+      await poll();
       if (failures >= FAILURES_BEFORE_WARNING) await notify("✅ ProductWatch polls work again.");
       failures = 0;
     } catch (err) {
@@ -142,7 +138,27 @@ async function main() {
   }
 }
 
+async function main(): Promise<void> {
+  const [command = "watch"] = process.argv.slice(2);
+  switch (command) {
+    case "watch":
+      return watch();
+    case "once": {
+      const usage = currentUsage((await loadState()).usage);
+      if (budgetSpent(usage)) throw new Error(`The budget is spent: ${describeUsage(usage)}`);
+      return poll();
+    }
+    case "test-discord":
+      if (!discordConfigured()) throw new Error("Set DISCORD_BOT_TOKEN and DISCORD_USER_ID in .env");
+      await notify("ProductWatch test message. Discord alerts work.");
+      log("Test message sent.");
+      return;
+    default:
+      throw new Error(`Unknown command: ${command}`);
+  }
+}
+
 main().catch((err) => {
-  console.error(err);
+  console.error(err instanceof Error ? err.message : err);
   process.exit(1);
 });

@@ -4,5 +4,7 @@
 node_modules/
 dist/
 state.json
+watchlist.json
+*.tmp
 *.log
 .DS_Store
