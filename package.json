@@ -7,7 +7,11 @@
   "scripts": {
     "start": "tsx --env-file=.env src/index.ts",
     "once": "tsx --env-file=.env src/index.ts once",
+    "list": "tsx --env-file=.env src/index.ts list",
+    "add-item": "tsx --env-file=.env src/index.ts add",
+    "remove-item": "tsx --env-file=.env src/index.ts remove",
     "test-discord": "tsx --env-file=.env src/index.ts test-discord",
+    "help": "tsx src/index.ts help",
     "typecheck": "tsc --noEmit"
   },
   "engines": {

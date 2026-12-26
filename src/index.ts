@@ -5,6 +5,7 @@ import {
   pollDelaySeconds,
   secondsToMonthEnd,
 } from "./budget.js";
+import { add, help, list, remove } from "./commands.js";
 import { FAILURES_BEFORE_WARNING, POLL_INTERVAL_SECONDS } from "./config.js";
 import { discordConfigured, notify } from "./discord.js";
 import { loadState, saveState, updateState } from "./state.js";
@@ -27,7 +28,7 @@ async function poll(): Promise<void> {
 
   const items = await loadWatchlist();
   if (!items.length) {
-    log("The list is empty. Add items to watchlist.json.");
+    log("The list is empty. Add an item with: npm run add-item");
     return;
   }
 
@@ -139,7 +140,7 @@ async function watch(): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  const [command = "watch"] = process.argv.slice(2);
+  const [command = "watch", ...args] = process.argv.slice(2);
   switch (command) {
     case "watch":
       return watch();
@@ -148,13 +149,25 @@ async function main(): Promise<void> {
       if (budgetSpent(usage)) throw new Error(`The budget is spent: ${describeUsage(usage)}`);
       return poll();
     }
+    case "list":
+      return list();
+    case "add":
+      return add(args);
+    case "remove":
+      return remove(args);
     case "test-discord":
       if (!discordConfigured()) throw new Error("Set DISCORD_BOT_TOKEN and DISCORD_USER_ID in .env");
       await notify("ProductWatch test message. Discord alerts work.");
       log("Test message sent.");
       return;
+    case "help":
+    case "--help":
+    case "-h":
+      return help();
     default:
-      throw new Error(`Unknown command: ${command}`);
+      console.error(`Unknown command: ${command}\n`);
+      help();
+      process.exitCode = 1;
   }
 }
 
