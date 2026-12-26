@@ -1,7 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { withPage } from "./browser.js";
 import {
-  billedSeconds,
   budgetSpent,
   currentUsage,
   describeUsage,
@@ -57,7 +56,7 @@ async function poll(state: State): Promise<void> {
     const results = await withPage(
       (page) => checkItems(page, ITEMS),
       (seconds) => {
-        usage.seconds += billedSeconds(seconds);
+        usage.seconds += seconds;
         usage.sessions += 1;
         cost = `session ${seconds.toFixed(1)}s, ${describeUsage(usage)}`;
       },

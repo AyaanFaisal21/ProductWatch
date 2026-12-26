@@ -18,8 +18,8 @@ const num = (name: string, fallback: number) => {
   return Number.isFinite(v) && v > 0 ? v : fallback;
 };
 
-/** Shortest time between polls. Each poll counts as one browser minute. */
-export const POLL_INTERVAL_SECONDS = num("POLL_INTERVAL_SECONDS", 600);
+/** Shortest time between polls. */
+export const POLL_INTERVAL_SECONDS = num("POLL_INTERVAL_SECONDS", 300);
 /**
  * Browser hours that the tool can use in one calendar month.
  * The default fits the Browserbase Free plan, which gives 1 hour.

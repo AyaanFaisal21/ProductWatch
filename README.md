@@ -16,24 +16,26 @@ The tool does not use proxies and does not solve challenge pages. If Zara refuse
 
 ## Browserbase budget
 
-One poll is one Browserbase session of about 4 seconds. The Browserbase usage meter counts each session as one full browser minute, so the number of polls sets the cost.
+One poll is one Browserbase session of about 4 seconds. Browserbase bills browser time by the millisecond, so a short interval does not cost much.
 
-| Interval | Polls in 31 days | Browser hours |
+| Interval | Polls in 31 days | Browser hours at 5 seconds for each poll |
 | --- | --- | --- |
-| 5 minutes | 8,928 | 148.8 |
-| 10 minutes | 4,464 | 74.4 |
-| 15 minutes | 2,976 | 49.6 |
-| 30 minutes | 1,488 | 24.8 |
+| 1 minute | 44,640 | 62.0 |
+| 2 minutes | 22,320 | 31.0 |
+| 5 minutes | 8,928 | 12.4 |
+| 10 minutes | 4,464 | 6.2 |
 
-The Developer plan includes 100 browser hours each month. The Free plan includes 1 hour, which is about 2 polls each day.
+The Developer plan includes 100 browser hours each month. The Free plan includes 1 hour, which is about one poll each hour.
 
 `BROWSERBASE_MONTHLY_HOURS` is a hard limit for the tool:
 
-- The tool counts the browser minutes of its own sessions in each calendar month.
+- The tool counts the browser seconds of its own sessions in each calendar month.
 - If the hours that remain cannot pay for the set interval until the month ends, the tool makes the interval longer.
 - If no hours remain, the polls stop until the next month and the bot sends one DM.
 
 The count does not include other use of the same Browserbase account. Set the limit below the hours in your plan.
+
+The `browserMinutes` figure from the Browserbase usage API counts each session as one full minute. For short sessions it is much higher than the browser time in the dashboard.
 
 ## Setup
 
@@ -75,7 +77,7 @@ launchctl bootout gui/$(id -u)/com.productwatch
 | --- | --- | --- |
 | `BROWSERBASE_API_KEY` | none | Key for the Browserbase project. |
 | `BROWSERBASE_MONTHLY_HOURS` | 0.8 | Browser hours that the tool can use in one calendar month. |
-| `POLL_INTERVAL_SECONDS` | 600 | Shortest time between polls. |
+| `POLL_INTERVAL_SECONDS` | 300 | Shortest time between polls. |
 | `DISCORD_BOT_TOKEN` | none | Token of the bot that sends the DM. |
 | `DISCORD_USER_ID` | none | The user who gets the DM. |
 | `BROWSER` | not set | Set to `local` to use the Chrome on this machine. This uses no Browserbase time. Use it with `HEADLESS=false`, because Zara refuses headless Chrome. |
