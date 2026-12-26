@@ -36,7 +36,10 @@ const sizeMatches = (label: string, wanted: string) => {
 /** Runs a same-origin GET inside the Zara page, so it carries the page's cookies. */
 async function getJson(page: Page, url: string): Promise<any> {
   const res = await page.evaluate(async (u) => {
-    const r = await fetch(u, { headers: { accept: "application/json" } });
+    const r = await fetch(u, {
+      headers: { accept: "application/json" },
+      signal: AbortSignal.timeout(15_000),
+    });
     return { status: r.status, text: await r.text() };
   }, url);
   if (res.status !== 200) throw new Error(`HTTP ${res.status} from ${url}`);
@@ -71,7 +74,10 @@ async function resolveSku(page: Page, item: WatchItem): Promise<SkuInfo> {
 }
 
 export async function checkItems(page: Page, items: WatchItem[]): Promise<ItemStatus[]> {
-  await page.goto(items[0].url, { waitUntil: "domcontentloaded", timeout: 60_000 });
+  const res = await page.goto(items[0].url, { waitUntil: "domcontentloaded", timeout: 30_000 });
+  if (!res || res.status() >= 400) {
+    throw new Error(`Zara refused the page load (HTTP ${res?.status() ?? "none"})`);
+  }
   const storeId: number = await page.evaluate(() => {
     const z = (window as any).zara;
     return z?.viewPayload?.storeId ?? z?.appConfig?.storeId ?? 11719;
