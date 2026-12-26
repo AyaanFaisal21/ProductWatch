@@ -1,5 +1,6 @@
 import Browserbase from "@browserbasehq/sdk";
 import { chromium, type Browser, type Page } from "playwright-core";
+import { SESSION_TIMEOUT_SECONDS } from "./config.js";
 
 /**
  * Opens a page, runs fn, and always closes the browser.
@@ -20,10 +21,19 @@ export async function withPage<T>(fn: (page: Page) => Promise<T>): Promise<T> {
 
   const apiKey = process.env.BROWSERBASE_API_KEY;
   if (!apiKey) throw new Error("BROWSERBASE_API_KEY is not set in .env");
-  const projectId = process.env.BROWSERBASE_PROJECT_ID || undefined;
 
   const bb = new Browserbase({ apiKey });
-  const session = await bb.sessions.create({ projectId, region: "us-east-1", api_timeout: 120 });
+  const session = await bb.sessions.create(
+    {
+      region: "us-east-1",
+      api_timeout: SESSION_TIMEOUT_SECONDS,
+      // A challenge page makes the poll fail. The tool does not try to solve it.
+      browserSettings: { solveCaptchas: false },
+    },
+    // No retry: a second request could start a second session.
+    { maxRetries: 0 },
+  );
+
   let browser: Browser | undefined;
   try {
     browser = await chromium.connectOverCDP(session.connectUrl);
@@ -31,10 +41,8 @@ export async function withPage<T>(fn: (page: Page) => Promise<T>): Promise<T> {
     const page = context.pages()[0] ?? (await context.newPage());
     return await fn(page);
   } finally {
+    // Release first, so billing stops now and not at the session timeout.
+    await bb.sessions.update(session.id, { status: "REQUEST_RELEASE" }).catch(() => {});
     await browser?.close().catch(() => {});
-    // Release now so the session does not bill until its timeout.
-    await bb.sessions
-      .update(session.id, { projectId, status: "REQUEST_RELEASE" })
-      .catch(() => {});
   }
 }
