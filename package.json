@@ -1,0 +1,25 @@
+{
+  "name": "productwatch",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Polls Zara for sizes that are out of stock and sends a Discord DM when one comes back.",
+  "scripts": {
+    "start": "tsx --env-file=.env src/index.ts",
+    "once": "tsx --env-file=.env src/index.ts --once",
+    "test-discord": "tsx --env-file=.env src/index.ts --test-discord",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "node": ">=20.6"
+  },
+  "dependencies": {
+    "@browserbasehq/sdk": "^2.31.0",
+    "playwright-core": "^1.66.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2"
+  }
+}
