@@ -5,6 +5,7 @@ import {
   pollDelaySeconds,
   secondsToMonthEnd,
 } from "./budget.js";
+import { startBot } from "./bot.js";
 import { add, help, list, remove } from "./commands.js";
 import { FAILURES_BEFORE_WARNING, POLL_INTERVAL_SECONDS } from "./config.js";
 import { discordConfigured, notify } from "./discord.js";
@@ -96,6 +97,8 @@ async function watch(): Promise<void> {
       `interval now ${Math.round(pollDelaySeconds(atStart))}s. ${describeUsage(atStart)}.`,
   );
   if (!discordConfigured()) log("Discord is not configured. Alerts go to this log only.");
+  // The slash commands run beside the polls. A Discord problem does not stop the polls.
+  void startBot(log);
 
   let failures = 0;
   for (;;) {

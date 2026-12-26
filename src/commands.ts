@@ -19,11 +19,20 @@ function prompter() {
 export function help(): void {
   console.log(`ProductWatch commands
 
+In a Discord DM with the bot:
+
+  /list      Show the items on the list and the last status of each.
+  /add       Add an item. Give the Zara link and the size.
+  /remove    Remove an item. Pick it from the menu.
+  /help      Show the commands.
+
+In the terminal:
+
   npm run list           Show the items on the list and the last status of each.
   npm run add-item       Add an item. It asks for a Zara link and a size.
   npm run remove-item    Remove an item. It asks for the number from the list.
   npm run once           Do one poll now.
-  npm start              Poll until you stop it.
+  npm start              Poll until you stop it. This also runs the Discord commands.
   npm run test-discord   Send a test DM.
   npm run help           Show this text.
 
